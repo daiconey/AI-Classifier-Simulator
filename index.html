@@ -1,0 +1,542 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>パーセプトロン・シミュレーター</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    /* カスタムスライダースタイル */
+    input[type=range] {
+      -webkit-appearance: none;
+      background: transparent;
+    }
+    input[type=range]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      height: 20px;
+      width: 20px;
+      border-radius: 50%;
+      background: #3b82f6;
+      cursor: pointer;
+      margin-top: -6px;
+      box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+      transition: background 0.1s;
+    }
+    input[type=range]:active::-webkit-slider-thumb {
+      background: #2563eb;
+    }
+    input[type=range]::-webkit-slider-runnable-track {
+      width: 100%;
+      height: 8px;
+      cursor: pointer;
+      background: #e5e7eb;
+      border-radius: 4px;
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 font-sans min-h-screen py-8 px-4 flex flex-col items-center">
+
+  <!-- タブナビゲーション -->
+  <div class="max-w-5xl w-full flex justify-center mb-6">
+    <div class="bg-white p-1.5 rounded-xl shadow-md flex gap-1">
+      <button id="tab-sim" class="px-6 py-2.5 rounded-lg font-bold text-sm bg-blue-600 text-white transition-all shadow-sm">
+        シミュレーター
+      </button>
+      <button id="tab-guide" class="px-6 py-2.5 rounded-lg font-bold text-sm bg-transparent text-slate-600 hover:bg-slate-100 transition-all">
+        原理の解説
+      </button>
+    </div>
+  </div>
+
+  <!-- シミュレーター画面 -->
+  <div id="view-sim" class="max-w-5xl w-full bg-white rounded-3xl shadow-xl overflow-hidden flex flex-col md:flex-row">
+    
+    <!-- 左側：キャンバス領域 -->
+    <div class="w-full md:w-1/2 p-6 bg-slate-900 flex flex-col items-center justify-center relative">
+      <h2 class="text-white text-xl font-bold mb-4 w-full text-center">AI 分類シミュレーター</h2>
+      
+      <!-- キャンバス -->
+      <div class="relative w-full aspect-square max-w-[400px] rounded-xl overflow-hidden shadow-2xl bg-white">
+        <canvas id="canvas" class="w-full h-full block"></canvas>
+      </div>
+      
+      <p class="text-slate-400 text-sm mt-4 text-center">
+        領域を調整して、<span class="text-red-400 font-bold">赤い点</span>と<span class="text-blue-400 font-bold">青い点</span>を正しく振り分けましょう。
+      </p>
+    </div>
+
+    <!-- 右側：コントロールパネル -->
+    <div class="w-full md:w-1/2 p-6 md:p-10 flex flex-col justify-between">
+      <div>
+        <div class="flex items-center justify-between mb-2">
+          <h1 class="text-2xl font-extrabold text-slate-800">パラメーター調整</h1>
+          <button id="reset-btn" class="text-sm px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-600 rounded-lg transition-colors font-medium flex items-center gap-1">
+            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
+            問題を出し直す
+          </button>
+        </div>
+        <p class="text-slate-500 mb-8 text-sm">
+          スライダーを動かして「境界線」をコントロールします。これはAI（ニューラルネットワーク）が学習する最も基礎的な仕組みです。
+        </p>
+
+        <!-- 正答率メーター -->
+        <div class="mb-8 bg-slate-50 p-4 rounded-xl border border-slate-100">
+          <div class="flex justify-between items-end mb-2">
+            <span class="text-sm font-bold text-slate-600">現在の正答率</span>
+            <span id="accuracy-text" class="text-3xl font-black text-blue-600">0%</span>
+          </div>
+          <div class="w-full bg-slate-200 rounded-full h-3">
+            <div id="accuracy-bar" class="bg-blue-500 h-3 rounded-full transition-all duration-300 ease-out" style="width: 0%"></div>
+          </div>
+        </div>
+
+        <!-- スライダー群 -->
+        <div class="space-y-6">
+          <!-- Weight 1 -->
+          <div>
+            <div class="flex justify-between mb-1">
+              <label class="text-sm font-bold text-slate-700">重み X (横方向の傾き)</label>
+              <span id="w1-val" class="text-sm font-mono font-bold text-slate-900 bg-slate-100 px-2 py-0.5 rounded">0.00</span>
+            </div>
+            <input type="range" id="w1" min="-1" max="1" step="0.01" value="0">
+          </div>
+          
+          <!-- Weight 2 -->
+          <div>
+            <div class="flex justify-between mb-1">
+              <label class="text-sm font-bold text-slate-700">重み Y (縦方向の傾き)</label>
+              <span id="w2-val" class="text-sm font-mono font-bold text-slate-900 bg-slate-100 px-2 py-0.5 rounded">0.00</span>
+            </div>
+            <input type="range" id="w2" min="-1" max="1" step="0.01" value="1">
+          </div>
+
+          <!-- Bias -->
+          <div>
+            <div class="flex justify-between mb-1">
+              <label class="text-sm font-bold text-slate-700">バイアス (線の位置)</label>
+              <span id="b-val" class="text-sm font-mono font-bold text-slate-900 bg-slate-100 px-2 py-0.5 rounded">0.00</span>
+            </div>
+            <input type="range" id="b" min="-1" max="1" step="0.01" value="0">
+          </div>
+        </div>
+      </div>
+
+      <div class="mt-8 pt-6 border-t border-slate-100">
+        <!-- AI自動学習ボタン -->
+        <button id="learn-btn" class="w-full py-4 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white font-bold rounded-xl shadow-lg shadow-blue-500/30 transition-all transform hover:-translate-y-0.5 flex items-center justify-center gap-2">
+          <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/><path d="M5 3v4"/><path d="M19 17v4"/><path d="M3 5h4"/><path d="M17 19h4"/></svg>
+          AIに解かせる (自動学習)
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 解説画面 -->
+  <div id="view-guide" class="hidden max-w-5xl w-full bg-white rounded-3xl shadow-xl p-8 md:p-12">
+    <div class="max-w-3xl mx-auto space-y-10">
+      
+      <div class="text-center space-y-4">
+        <h2 class="text-3xl font-extrabold text-slate-900">AIはどうやって色を分けているの？</h2>
+        <p class="text-lg text-slate-600">このシミュレーターは「<strong class="text-blue-600">パーセプトロン</strong>」と呼ばれる、ニューラルネットワーク（AI）の最も基本となる仕組みを再現しています。</p>
+      </div>
+
+      <hr class="border-slate-100">
+
+      <section class="space-y-4">
+        <h3 class="text-2xl font-bold flex items-center gap-2 text-slate-800">
+          <span class="bg-blue-100 text-blue-600 w-8 h-8 rounded-full flex items-center justify-center text-sm">1</span>
+          直線で世界を2つに分ける
+        </h3>
+        <p class="text-slate-700 leading-relaxed">
+          キャンバス上の点は、それぞれ横の位置（X座標）と縦の位置（Y座標）を持っています。
+          AIは次のような「計算式（スコア）」を使って、それぞれの点が直線の「上」か「下」かを判定しています。
+        </p>
+        <div class="bg-slate-50 p-6 rounded-xl border border-slate-200 text-center text-lg font-mono font-bold text-slate-800 shadow-inner">
+          スコア = (重みX × X座標) + (重みY × Y座標) + バイアス
+        </div>
+        <ul class="list-disc list-inside text-slate-700 space-y-2 ml-2">
+          <li>計算したスコアが <strong class="text-red-500">0以上</strong> なら、そこは「赤い領域」</li>
+          <li>計算したスコアが <strong class="text-blue-500">0未満</strong> なら、そこは「青い領域」</li>
+        </ul>
+        <p class="text-slate-700 mt-2">
+          このスコアがちょうど「0」になる場所を結んだ線が、画面に表示されている<strong>境界線</strong>です。
+        </p>
+      </section>
+
+      <section class="space-y-4">
+        <h3 class="text-2xl font-bold flex items-center gap-2 text-slate-800">
+          <span class="bg-blue-100 text-blue-600 w-8 h-8 rounded-full flex items-center justify-center text-sm">2</span>
+          パラメーターの役割
+        </h3>
+        <p class="text-slate-700 leading-relaxed">
+          あなたが動かしたスライダーは、先ほどの計算式の数字を直接操作するものでした。
+        </p>
+        <div class="grid md:grid-cols-3 gap-4">
+          <div class="bg-blue-50 p-4 rounded-xl border border-blue-100">
+            <h4 class="font-bold text-blue-900 mb-2">重みX (Weight X)</h4>
+            <p class="text-sm text-blue-800">X座標（横方向）の重要度を決めます。境界線の横方向の傾きが変わります。</p>
+          </div>
+          <div class="bg-blue-50 p-4 rounded-xl border border-blue-100">
+            <h4 class="font-bold text-blue-900 mb-2">重みY (Weight Y)</h4>
+            <p class="text-sm text-blue-800">Y座標（縦方向）の重要度を決めます。境界線の縦方向の傾きが変わります。</p>
+          </div>
+          <div class="bg-emerald-50 p-4 rounded-xl border border-emerald-100">
+            <h4 class="font-bold text-emerald-900 mb-2">バイアス (Bias)</h4>
+            <p class="text-sm text-emerald-800">線の初期位置（上下左右）を平行移動させる役割を持ちます。基準をずらすための値です。</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="space-y-4">
+        <h3 class="text-2xl font-bold flex items-center gap-2 text-slate-800">
+          <span class="bg-blue-100 text-blue-600 w-8 h-8 rounded-full flex items-center justify-center text-sm">3</span>
+          「学習」とは何か？
+        </h3>
+        <p class="text-slate-700 leading-relaxed">
+          「AIに解かせる」ボタンを押したとき、AIは以下の手順で「<strong>間違いから学ぶ</strong>」プロセス（確率的勾配降下法）を実行していました。
+        </p>
+        <ol class="list-decimal list-outside text-slate-700 space-y-4 ml-6 pl-2">
+          <li><strong>間違いを探す</strong>: 現在の線で間違って分類されている点（バツ印がついている点）を1つ見つけます。</li>
+          <li><strong>線を少しだけ修正する</strong>: その点が正しく分類されるように、「重み」と「バイアス」を<strong>ほんの少しだけ</strong>増減させます。（この一歩の大きさを学習率と呼びます）</li>
+          <li><strong>繰り返す</strong>: これを何度も何度も繰り返し、すべての点が正しく分類できる線を徐々に探し出します。</li>
+        </ol>
+        <div class="bg-indigo-50 p-5 rounded-xl border border-indigo-100 mt-4">
+          <p class="text-indigo-900 text-sm font-medium">
+            💡 現代の最新のAI（ChatGPTや画像生成AIなど）も、基本的にはこれと<strong>全く同じ原理</strong>です。<br>
+            このシミュレーターではパラメーター（スライダー）が3つしかありませんが、最新のAIはこれと同じようなパラメーターを<strong>数千億個</strong>も持っており、膨大なデータを使って同じように「少しずつ修正する」作業をスーパーコンピューターで繰り返すことで賢くなっているのです。
+          </p>
+        </div>
+      </section>
+
+    </div>
+  </div>
+
+  <script>
+    // --- タブ切り替えロジック ---
+    const tabSim = document.getElementById('tab-sim');
+    const tabGuide = document.getElementById('tab-guide');
+    const viewSim = document.getElementById('view-sim');
+    const viewGuide = document.getElementById('view-guide');
+
+    tabSim.addEventListener('click', () => {
+      viewSim.classList.remove('hidden');
+      viewGuide.classList.add('hidden');
+      
+      tabSim.classList.add('bg-blue-600', 'text-white', 'shadow-sm');
+      tabSim.classList.remove('bg-transparent', 'text-slate-600', 'hover:bg-slate-100');
+      
+      tabGuide.classList.add('bg-transparent', 'text-slate-600', 'hover:bg-slate-100');
+      tabGuide.classList.remove('bg-blue-600', 'text-white', 'shadow-sm');
+    });
+
+    tabGuide.addEventListener('click', () => {
+      viewGuide.classList.remove('hidden');
+      viewSim.classList.add('hidden');
+      
+      tabGuide.classList.add('bg-blue-600', 'text-white', 'shadow-sm');
+      tabGuide.classList.remove('bg-transparent', 'text-slate-600', 'hover:bg-slate-100');
+      
+      tabSim.classList.add('bg-transparent', 'text-slate-600', 'hover:bg-slate-100');
+      tabSim.classList.remove('bg-blue-600', 'text-white', 'shadow-sm');
+    });
+
+    // --- シミュレーターロジック ---
+    const canvas = document.getElementById('canvas');
+    const ctx = canvas.getContext('2d');
+    
+    // 内部解像度を高めに設定して綺麗に描画
+    const width = 500;
+    const height = 500;
+    canvas.width = width;
+    canvas.height = height;
+
+    let points = [];
+    let w1 = 0, w2 = 1, b = 0;
+    let isLearning = false;
+    let animationId = null;
+
+    // DOM Elements
+    const w1Slider = document.getElementById('w1');
+    const w2Slider = document.getElementById('w2');
+    const bSlider = document.getElementById('b');
+    const w1Val = document.getElementById('w1-val');
+    const w2Val = document.getElementById('w2-val');
+    const bVal = document.getElementById('b-val');
+    const accuracyText = document.getElementById('accuracy-text');
+    const accuracyBar = document.getElementById('accuracy-bar');
+    const learnBtn = document.getElementById('learn-btn');
+    const resetBtn = document.getElementById('reset-btn');
+
+    // データをランダム生成
+    function generateData() {
+      points = [];
+      // 隠れた正解の直線を生成
+      let true_w1 = (Math.random() * 2 - 1) * 0.8;
+      let true_w2 = (Math.random() * 2 - 1) * 0.8;
+      let true_b = (Math.random() * 2 - 1) * 0.5;
+
+      // w1, w2 が両方ゼロに近くなるのを防ぐ
+      if (Math.abs(true_w1) < 0.2 && Math.abs(true_w2) < 0.2) {
+        true_w2 = 0.5;
+      }
+
+      let attempts = 0;
+      while(points.length < 100 && attempts < 2000) {
+        let x = Math.random() * 2 - 1; // -1 to 1
+        let y = Math.random() * 2 - 1; // -1 to 1
+        
+        // 直線からの距離（スコア）
+        let val = true_w1 * x + true_w2 * y + true_b;
+        
+        // 境界線付近の点は除外して、明確に分けられるデータにする（マージン）
+        if (Math.abs(val) > 0.08) {
+          points.push({
+            x: x,
+            y: y,
+            label: val > 0 ? 1 : -1
+          });
+        }
+        attempts++;
+      }
+
+      // スライダーをわざとずれた初期位置にリセット
+      w1 = 0; w2 = 1; b = 0.5;
+      updateSliders();
+      updateAndDraw();
+    }
+
+    // スライダーのUI表示を更新
+    function updateSliders() {
+      w1Slider.value = w1;
+      w2Slider.value = w2;
+      bSlider.value = b;
+      // プラス記号などを綺麗にフォーマット
+      w1Val.textContent = (w1 > 0 ? '+' : '') + w1.toFixed(2);
+      w2Val.textContent = (w2 > 0 ? '+' : '') + w2.toFixed(2);
+      bVal.textContent = (b > 0 ? '+' : '') + b.toFixed(2);
+    }
+
+    // スライダー操作時の処理
+    function onSliderInput() {
+      if (isLearning) {
+        isLearning = false;
+        cancelAnimationFrame(animationId);
+        learnBtn.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/><path d="M5 3v4"/><path d="M19 17v4"/><path d="M3 5h4"/><path d="M17 19h4"/></svg>AIに解かせる (自動学習)`;
+        learnBtn.classList.remove('opacity-50', 'cursor-not-allowed');
+      }
+      w1 = parseFloat(w1Slider.value);
+      w2 = parseFloat(w2Slider.value);
+      b = parseFloat(bSlider.value);
+      updateSliders();
+      updateAndDraw();
+    }
+
+    w1Slider.addEventListener('input', onSliderInput);
+    w2Slider.addEventListener('input', onSliderInput);
+    bSlider.addEventListener('input', onSliderInput);
+
+    // ロジックと描画の更新
+    function updateAndDraw() {
+      // 1. 正答率の計算
+      let correct = 0;
+      for (let p of points) {
+        let S = w1 * p.x + w2 * p.y + b;
+        let P = S >= 0 ? 1 : -1;
+        if (P === p.label) correct++;
+      }
+      
+      let acc = Math.round((correct / points.length) * 100);
+      accuracyText.textContent = `${acc}%`;
+      accuracyBar.style.width = `${acc}%`;
+      
+      if (acc === 100) {
+        accuracyBar.classList.replace('bg-blue-500', 'bg-emerald-500');
+        accuracyText.classList.replace('text-blue-600', 'text-emerald-600');
+      } else {
+        accuracyBar.classList.replace('bg-emerald-500', 'bg-blue-500');
+        accuracyText.classList.replace('text-emerald-600', 'text-blue-600');
+      }
+
+      // 2. 描画
+      draw();
+    }
+
+    function draw() {
+      ctx.clearRect(0, 0, width, height);
+
+      // --- 領域の塗り分け ---
+      // 全ピクセルをスキャンして色を塗る（ImageDataを使った高速描画）
+      const imgData = ctx.createImageData(width, height);
+      const data = imgData.data;
+      
+      for (let py = 0; py < height; py++) {
+        // y座標の変換 (画面の上を y=1, 下を y=-1 とする)
+        let y = -((py / height) * 2 - 1); 
+        for (let px = 0; px < width; px++) {
+          let x = (px / width) * 2 - 1;
+          
+          let val = w1 * x + w2 * y + b;
+          let idx = (py * width + px) * 4;
+          
+          if (val >= 0) {
+            // 赤領域 (Red)
+            data[idx] = 239; data[idx+1] = 68; data[idx+2] = 68; data[idx+3] = 60; // Alpha
+          } else {
+            // 青領域 (Blue)
+            data[idx] = 59; data[idx+1] = 130; data[idx+2] = 246; data[idx+3] = 60; // Alpha
+          }
+        }
+      }
+      ctx.putImageData(imgData, 0, 0);
+
+      // --- 座標軸の描画 ---
+      ctx.beginPath();
+      ctx.moveTo(0, height / 2);
+      ctx.lineTo(width, height / 2);
+      ctx.moveTo(width / 2, 0);
+      ctx.lineTo(width / 2, height);
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.3)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+
+      // --- 境界線(実線)の描画 ---
+      let pts = [];
+      if (Math.abs(w2) > 1e-6) {
+        let y1 = -(w1 * (-1) + b) / w2;
+        if (y1 >= -1 && y1 <= 1) pts.push({x: -1, y: y1});
+        let y2 = -(w1 * (1) + b) / w2;
+        if (y2 >= -1 && y2 <= 1) pts.push({x: 1, y: y2});
+      }
+      if (Math.abs(w1) > 1e-6) {
+        let x1 = -(w2 * (-1) + b) / w1;
+        if (x1 >= -1 && x1 <= 1 && !pts.some(p => Math.abs(p.x - x1) < 1e-4 && Math.abs(p.y - (-1)) < 1e-4)) pts.push({x: x1, y: -1});
+        let x2 = -(w2 * (1) + b) / w1;
+        if (x2 >= -1 && x2 <= 1 && !pts.some(p => Math.abs(p.x - x2) < 1e-4 && Math.abs(p.y - 1) < 1e-4)) pts.push({x: x2, y: 1});
+      }
+
+      if (pts.length === 2) {
+        ctx.beginPath();
+        ctx.moveTo((pts[0].x + 1) / 2 * width, (-pts[0].y + 1) / 2 * height);
+        ctx.lineTo((pts[1].x + 1) / 2 * width, (-pts[1].y + 1) / 2 * height);
+        ctx.strokeStyle = '#1e293b'; // slate-800
+        ctx.lineWidth = 3;
+        ctx.stroke();
+      }
+
+      // --- 点の描画 ---
+      for (let p of points) {
+        let cx = (p.x + 1) / 2 * width;
+        let cy = (-p.y + 1) / 2 * height;
+        
+        let S = w1 * p.x + w2 * p.y + b;
+        let P = S >= 0 ? 1 : -1;
+        let isCorrect = (P === p.label);
+
+        // 円の描画
+        ctx.beginPath();
+        ctx.arc(cx, cy, 6, 0, Math.PI * 2);
+        ctx.fillStyle = p.label === 1 ? '#ef4444' : '#3b82f6'; // Red or Blue
+        ctx.fill();
+
+        // 正解・不正解で枠線を変更
+        ctx.lineWidth = 2;
+        if (isCorrect) {
+          ctx.strokeStyle = '#ffffff';
+          ctx.stroke();
+        } else {
+          // 間違っている点は目立たせる
+          ctx.strokeStyle = '#000000';
+          ctx.stroke();
+          
+          // バツ印を描画
+          ctx.beginPath();
+          ctx.moveTo(cx - 3, cy - 3);
+          ctx.lineTo(cx + 3, cy + 3);
+          ctx.moveTo(cx + 3, cy - 3);
+          ctx.lineTo(cx - 3, cy + 3);
+          ctx.strokeStyle = '#000000';
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+        }
+      }
+    }
+
+    // AI自動学習（確率的勾配降下法を可視化）
+    function startAutoLearn() {
+      if (isLearning) return;
+      isLearning = true;
+      learnBtn.textContent = "学習中...";
+      learnBtn.classList.add('opacity-50', 'cursor-not-allowed');
+
+      let lr = 0.05; // 学習率（一歩の大きさ）
+      let maxSteps = 400;
+      let stepCount = 0;
+
+      function step() {
+        if (!isLearning) return;
+
+        // 間違って分類されている点を探す
+        let errors = points.filter(p => {
+          let S = w1 * p.x + w2 * p.y + b;
+          let P = S >= 0 ? 1 : -1;
+          return P !== p.label;
+        });
+
+        if (errors.length > 0) {
+          // 間違っている点からランダムに1つ選んで修正方向に線を動かす
+          let p = errors[Math.floor(Math.random() * errors.length)];
+          let S = w1 * p.x + w2 * p.y + b;
+          let P = S >= 0 ? 1 : -1;
+          
+          // パーセプトロンの学習ルール
+          let error = p.label - P; // 修正の方向
+          w1 += lr * error * p.x;
+          w2 += lr * error * p.y;
+          b  += lr * error;
+
+          // スライダーの範囲(-1 to 1)に収める
+          let maxVal = Math.max(Math.abs(w1), Math.abs(w2), Math.abs(b));
+          if (maxVal > 1) {
+            w1 /= maxVal; w2 /= maxVal; b /= maxVal;
+          }
+
+          updateSliders();
+          updateAndDraw();
+          stepCount++;
+
+          if (stepCount < maxSteps) {
+            animationId = requestAnimationFrame(step);
+          } else {
+            finishLearning();
+          }
+        } else {
+          // 全問正解達成！
+          finishLearning();
+        }
+      }
+      
+      step();
+    }
+
+    function finishLearning() {
+      isLearning = false;
+      learnBtn.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/><path d="M5 3v4"/><path d="M19 17v4"/><path d="M3 5h4"/><path d="M17 19h4"/></svg>AIに解かせる (自動学習)`;
+      learnBtn.classList.remove('opacity-50', 'cursor-not-allowed');
+    }
+
+    // イベントリスナー
+    learnBtn.addEventListener('click', startAutoLearn);
+    resetBtn.addEventListener('click', () => {
+      isLearning = false;
+      cancelAnimationFrame(animationId);
+      learnBtn.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/><path d="M5 3v4"/><path d="M19 17v4"/><path d="M3 5h4"/><path d="M17 19h4"/></svg>AIに解かせる (自動学習)`;
+      learnBtn.classList.remove('opacity-50', 'cursor-not-allowed');
+      generateData();
+    });
+
+    // 初期化実行
+    generateData();
+
+  </script>
+</body>
+</html>
